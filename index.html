@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Medical Billing Denial Triage — Synthetic Demo</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f7fa;color:#17222e}
+  header{background:#0f4c81;color:#fff;padding:22px 20px}
+  header h1{margin:0 0 6px;font-size:26px} header p{margin:0;opacity:.92;max-width:900px;line-height:1.45}
+  .banner{background:#fff3cd;border-bottom:2px solid #e6c65c;padding:10px 20px;font-weight:600}
+  main{max-width:1180px;margin:0 auto;padding:18px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:14px}
+  .card{background:#fff;border:1px solid #dbe4ee;border-radius:12px;padding:14px}
+  .card .n{font-size:28px;font-weight:800;color:#0f4c81}.card .l{color:#5a6b7c;font-size:13px;margin-top:2px}
+  .flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 16px;font-size:14px}
+  .flow span{background:#e3eef8;border-radius:999px;padding:6px 12px;font-weight:600}.flow b{color:#0f4c81}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+  .chips button{border:1px solid #b9cbdd;background:#fff;border-radius:999px;padding:7px 14px;cursor:pointer;font-weight:600}
+  .chips button.on{background:#0f4c81;color:#fff;border-color:#0f4c81}
+  .grid{display:grid;grid-template-columns:1fr 1.15fr;gap:14px;align-items:start}
+  @media(max-width:860px){.grid{grid-template-columns:1fr}}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #e4ebf2;vertical-align:top}
+  tr.row{cursor:pointer} tr.row:hover{background:#eef4fa} tr.sel{background:#dcebf7}
+  .tag{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;white-space:nowrap}
+  .appeal-ready{background:#d9f2e2;color:#146c3a}.needs-documents{background:#fdeec9;color:#8a5a00}
+  .correct-and-resubmit{background:#dbeafe;color:#1d4ed8}.write-off-candidate{background:#f3d9d9;color:#8c2b2b}
+  .status{font-size:12px;color:#5a6b7c}
+  textarea{width:100%;min-height:250px;border:1px solid #b9cbdd;border-radius:10px;padding:12px;font:14px/1.5 ui-monospace,Menlo,monospace}
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .btns button{border:0;border-radius:9px;padding:10px 16px;font-weight:700;cursor:pointer}
+  .approve{background:#177245;color:#fff}.edit{background:#e3eef8;color:#0f4c81}.reject{background:#f3d9d9;color:#8c2b2b}
+  .bar{height:10px;background:#e4ebf2;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:#0f4c81}
+  ul.check{list-style:none;padding:0;margin:8px 0}ul.check li{padding:3px 0;font-size:14px}
+  .ok{color:#146c3a;font-weight:700}.miss{color:#b3261e;font-weight:700}
+  h2{font-size:18px;margin:4px 0 10px} .small{font-size:13px;color:#5a6b7c;line-height:1.5}
+  footer{max-width:1180px;margin:0 auto;padding:6px 18px 30px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Medical Billing Denial Triage</h1>
+  <p>A denied claim is repetitive office work. This demo does the first pass: classify the denial,
+     draft the next step, and put it in front of a human. The human still decides.</p>
+</header>
+<div class="banner">SYNTHETIC DATA ONLY — 26 invented claims, fictional payers, no PHI, no real patient data.
+  Real work starts only after a signed BAA.</div>
+<main>
+  <div class="flow"><span>Claim queue</span><b>→</b><span>Classify denial + category</span><b>→</b>
+    <span>Draft appeal / next step</span><b>→</b><span>Human approve · edit · reject</span><b>→</b>
+    <span>Triage dashboard</span></div>
+
+  <section class="stats" id="stats"></section>
+
+  <div class="chips" id="chips"></div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Denial queue (synthetic)</h2>
+      <table><thead><tr><th>Claim</th><th>Denial</th><th>Amount</th><th>Age</th><th>Category</th></tr></thead>
+      <tbody id="queue"></tbody></table>
+    </section>
+    <section class="card" id="detail"></section>
+  </div>
+</main>
+<footer class="small">
+  Rules use generally known CARC-style denial-code meanings (CO-11, CO-16, CO-29, CO-97, CO-197, PR-1, …).
+  No payer-specific policy is encoded. Confidence is a rule-strength score, not a probability.
+  Nothing is sent anywhere — approve/edit/reject only changes state in this page.
+  Built by Zubair Ali, AI Automation Specialist. <a href="https://github.com/zubair0153715/medical-billing-denial-triage">Source on GitHub</a>.
+</footer>
+<script src="logic.js"></script>
+<script>
+var T = window.DenialTriage;
+var rows = T.triageAll(T.CLAIMS);
+var filter = "all", selected = rows[0].claim.id;
+
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+
+function renderStats(){
+  var d = T.dashboard(rows);
+  var approved = rows.filter(function(r){return r.status==="approved";}).length;
+  var cards = [
+    [d.count, "synthetic claims triaged"],
+    [T.money(d.totalDollars), "synthetic dollars at risk"],
+    [d.byCategory["appeal-ready"] + " · " + T.money(d.dollarsByCategory["appeal-ready"]), "appeal-ready"],
+    [d.byCategory["needs-documents"], "needs documents"],
+    [d.byCategory["correct-and-resubmit"], "correct & resubmit"],
+    [d.byCategory["write-off-candidate"], "write-off candidates"],
+    [d.avgAgingDays.toFixed(1) + " days", "average denial age"],
+    [approved + " / " + d.count, "drafts human-approved"]
+  ];
+  document.getElementById("stats").innerHTML = cards.map(function(c){
+    return '<div class="card"><div class="n">'+c[0]+'</div><div class="l">'+c[1]+'</div></div>';
+  }).join("");
+}
+function renderChips(){
+  var d = T.dashboard(rows);
+  var opts = [["all","All ("+d.count+")"]].concat(Object.keys(T.CATEGORIES).map(function(k){
+    return [k, T.CATEGORIES[k]+" ("+d.byCategory[k]+")"];
+  }));
+  document.getElementById("chips").innerHTML = opts.map(function(o){
+    return '<button data-f="'+o[0]+'" class="'+(filter===o[0]?"on":"")+'">'+o[1]+'</button>';
+  }).join("");
+  Array.prototype.forEach.call(document.querySelectorAll("#chips button"),function(b){
+    b.onclick=function(){filter=b.getAttribute("data-f");renderChips();renderQueue();};
+  });
+}
+function renderQueue(){
+  var html = rows.filter(function(r){return filter==="all"||r.result.category===filter;}).map(function(r){
+    var c=r.claim;
+    return '<tr class="row'+(c.id===selected?" sel":"")+'" data-id="'+c.id+'"><td><b>'+c.id+'</b><br>'+
+      '<span class="status">'+esc(c.service)+'<br>'+r.status+'</span></td>'+
+      '<td><b>'+c.code+'</b></td><td>'+T.money(c.billed)+'</td><td>'+c.denialDays+'d</td>'+
+      '<td><span class="tag '+r.result.category+'">'+T.CATEGORIES[r.result.category]+'</span></td></tr>';
+  }).join("");
+  document.getElementById("queue").innerHTML = html || '<tr><td colspan="5">No claims in this category.</td></tr>';
+  Array.prototype.forEach.call(document.querySelectorAll("tr.row"),function(tr){
+    tr.onclick=function(){selected=tr.getAttribute("data-id");renderQueue();renderDetail();};
+  });
+}
+function renderDetail(){
+  var r = rows.filter(function(x){return x.claim.id===selected;})[0];
+  var c = r.claim, res = r.result;
+  var check = r.checklist.items.map(function(i){
+    return '<li><span class="'+(i.ok?"ok":"miss")+'">'+(i.ok?"✓":"✗")+'</span> '+i.label+'</li>';
+  }).join("");
+  document.getElementById("detail").innerHTML =
+    '<h2>'+c.id+' — '+esc(c.service)+' (CPT '+c.cpt+')</h2>'+
+    '<p class="small">'+esc(c.payer)+' (fictional) · Date of service '+T.dos(c)+' · Billed '+T.money(c.billed)+
+    ' · Denied '+c.denialDays+' days ago<br>Denial <b>'+c.code+'</b>: '+esc(res.meaning)+
+    '<br>Payer remark: '+esc(c.remark)+'</p>'+
+    '<p><span class="tag '+res.category+'">'+T.CATEGORIES[res.category]+'</span> '+
+    '<b>Confidence '+(res.confidence*100).toFixed(0)+'%</b> (rule-strength score)</p>'+
+    '<div class="bar"><i style="width:'+(res.confidence*100)+'%"></i></div>'+
+    '<p class="small"><b>Rule fired:</b> '+esc(res.rule)+'<br><b>Next action:</b> '+esc(res.action)+'</p>'+
+    '<h2>Draft — human decides</h2>'+
+    '<textarea id="draft">'+esc(r.draft)+'</textarea>'+
+    '<div class="btns"><button class="approve" id="bApprove">Approve draft</button>'+
+    '<button class="edit" id="bEdit">Save edit</button>'+
+    '<button class="reject" id="bReject">Reject</button></div>'+
+    '<p class="small">Status: <b id="status">'+r.status+'</b>. Approving sends nothing — this is a demo.</p>'+
+    '<h2>Draft completeness: '+r.checklist.passed+'/'+r.checklist.total+'</h2><ul class="check">'+check+'</ul>';
+  function setStatus(s){ r.status=s; r.draft=document.getElementById("draft").value;
+    r.checklist=T.checklist(c,r.draft); renderStats(); renderQueue(); renderDetail(); }
+  document.getElementById("bApprove").onclick=function(){setStatus("approved");};
+  document.getElementById("bEdit").onclick=function(){setStatus("edited — pending review");};
+  document.getElementById("bReject").onclick=function(){setStatus("rejected");};
+}
+renderStats(); renderChips(); renderQueue(); renderDetail();
+</script>
+</body>
+</html>
